@@ -1,7 +1,13 @@
 import numpy as np
 import pandas as pd
 import random
+import sys
+import os
 from datetime import timedelta
+
+# Add parent directory to path for config import
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from config import SimConfig as cfg
 
 def calculate_training_metrics(tss_history, hrv_history, baseline_hrv):
     """
@@ -24,20 +30,35 @@ def calculate_training_metrics(tss_history, hrv_history, baseline_hrv):
     # Calculate HRV scaling factor for each day
     hrv_scaling = np.array(hrv_history) / baseline_hrv
     adjusted_tss = np.array(tss_history) * hrv_scaling  # Adjust TSS by HRV
-    
+
+    # Load EWMA constants from config
+    ewma_cfg = cfg.get('training_model.ewma', {})
+    chronic_days = ewma_cfg.get('chronic_days', 28)
+    acute_days = ewma_cfg.get('acute_days', 7)
+
     # Exponentially Weighted Moving Averages (EWMA)
-    lambda_chronic = 2 / (28 + 1)  # 28-day decay rate
-    lambda_acute = 2 / (7 + 1)     # 7-day decay rate
-    
+    lambda_chronic = 2 / (chronic_days + 1)
+    lambda_acute = 2 / (acute_days + 1)
+
     fitness = pd.Series(adjusted_tss).ewm(alpha=lambda_chronic, adjust=False).mean().iloc[-1]
-    fatigue = pd.Series(adjusted_tss[-7:]).ewm(alpha=lambda_acute, adjust=False).mean().iloc[-1]
+    fatigue = pd.Series(adjusted_tss[-acute_days:]).ewm(alpha=lambda_acute, adjust=False).mean().iloc[-1]
     
     # Training Form = Fitness - Fatigue
     form = fitness - fatigue
-    
+
     # ACWR (Acute:Chronic Workload Ratio)
-    acwr = fatigue / fitness if fitness > 0 else 0
-    
+    # Use minimum threshold to prevent astronomically high values when fitness is near zero
+    MIN_FITNESS_THRESHOLD = 1.0
+    if fitness > MIN_FITNESS_THRESHOLD:
+        acwr = fatigue / fitness
+    elif fitness > 0:
+        # Fitness between 0 and threshold: cap ACWR at reasonable maximum
+        acwr = fatigue / MIN_FITNESS_THRESHOLD
+    else:
+        acwr = 0.0
+    # Cap ACWR to physiologically reasonable range (no athlete trains 3x acute vs chronic sustainably)
+    acwr = min(acwr, 3.0)
+
     return round(fitness, 2), round(fatigue, 2), round(form, 2), round(acwr, 2)
 
 
@@ -240,8 +261,11 @@ def _calculate_daily_hrv(daily_tss, prev_hrv, sleep_quality):
     # Random physiological variation (limit to smaller range)
     random_variation = np.random.normal(0, 1)
     
-    # Compute today's HRV with a cap to prevent values going too low
-    return max(40, prev_hrv + tss_impact + sleep_effect + random_variation)
+    # Compute today's HRV with bounds to prevent unrealistic values
+    # Min: 40 ms (very low but possible under extreme fatigue)
+    # Max: 150 ms (physiological ceiling for elite athletes)
+    new_hrv = prev_hrv + tss_impact + sleep_effect + random_variation
+    return max(40, min(new_hrv, 150))
 
 
 def update_history(tss_history, hrv_history, new_tss_value, new_hrv_value, max_history_length=28):

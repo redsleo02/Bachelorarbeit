@@ -1,74 +1,146 @@
 # Preventing Injuries in Triathletes with Machine Learning using Wearable Sensor Data
 
-This repository contains a comprehensive framework for generating synthetic training, physiological, and injury data for endurance athletes. The simulation models athlete profiles, training plans, daily metrics, and physiological responses over extended time periods, enabling machine learning applications in sports science without requiring access to sensitive real-world athlete data.
+<img width="667" height="694" alt="injury-prediction-landingpage-new" src="https://github.com/user-attachments/assets/e9dfeed6-79c7-4e20-b150-07558018b5fd" />
 
-In addition to the simulation pipeline, the repository includes self-contained Jupyter notebooks demonstrating how to build and evaluate predictive models. A core task explored is injury prediction, specifically forecasting whether an athlete will experience an injury within the next 7 days based on wearable-derived metrics.
 
-While this application focuses specifically on triathlon, the framework is adaptable to other sports and domains facing similar privacy and data accessibility challenges. 
+> *Landing page showing validation results and model performance.*
 
-Given sufficient time this repository also offers strategies for real data collection using the Garmin Connect and Strava API's.
+ML-powered injury prediction for endurance athletes. Generates synthetic wearable data, trains predictive models (Lasso, Random Forest, XGBoost), and provides explainable AI insights for 7-day injury risk forecasting.
 
-## Repository Structure
+**Features:** Synthetic data generation · ML pipeline · Scientific validation (Three Pillars) · SHAP explanations · Interactive analytics · Athlete dashboards
 
-```text
-├── explored_unused_solutions/    # Alternative approaches explored for real data access
-│   ├── garmin_api_interface/     # Web interface for Garmin API data collection
-│   └── strava_api_integration/   # Implementation for Strava API access
-│
-├── notebooks/                    # Jupyter notebooks documenting analysis
-│   ├── 01_eda.ipynb              # Exploratory data analysis of synthetic datasets
-│   ├── 02_preprocessing_feature_engineering.ipynb  # Data preparation procedures
-│   └── 03_ML_analysis.ipynb      # Machine learning implementation and evaluation
-│
-├── simulated_data/               # Output directory for generated datasets
-│
-└── synthetic_data_generation/    # Core simulation framework
-    ├── logistics/                # Utility functions and helper modules
-    │   ├── athlete_profiles.py   # generates realistic athlete profiles
-    │   └── training_plan.py      # Generates personalised training plans to athlete profiles
-    ├── sensor_data/              # Wearable sensor data simulation
-    │   ├── daily_metrics_simulation.py  # Simulates daily biometric readings
-    │   └── simulate_activities.py       # Generates training session data
-    ├── training_response/        # Physiological response modeling
-    │   ├── fitness_fatigue_form.py      # Implements fitness-fatigue model
-    │   └── injury_simulation.py         # Injects realistic injury patters
-    ├── main.py                   # Main orchestration script
-    ├── simulate_year.py          # Annual simulation controller
-    └── README.md                 # Module-specific documentation
+## Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                        Frontend (React + Vite)                   │
+│  Landing → Dashboard → Generation → Preprocessing → Training    │
+│           → Results → Interpretability → Analytics → Validation │
+└─────────────────────────────────────────────────────────────────┘
+                                │
+                                ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                     Backend (Flask + Celery)                     │
+│  Routes: data_generation, preprocessing, training, analytics,   │
+│          validation, explainability                              │
+└─────────────────────────────────────────────────────────────────┘
+                                │
+                                ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                         Data Storage                             │
+│  /data/raw/      - Generated/ingested datasets                  │
+│  /data/processed/ - Train/test splits                           │
+│  /data/models/    - Trained model artifacts                     │
+│  /data/validation/ - Pre-seeded validation results              │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
-## Key Features
+## How to Run
 
-- **Physiologically Plausible Athlete Profiles:** Generates diverse athlete characteristics based on realistic physiological parameters (in this implementatin targeted to competitive age-group triathletes)
-- **Periodized Training Plans:** Creates structured training prescriptions with appropriate intensity distribution specifically targeted to athlete profiles
-- **Wearable Sensor Data Simulation:** Models heart rate, sleep, HRV, and other metrics commonly collected by wearable devices
-- **Training Response Modeling:** Simulates fitness, fatigue, and form based on established sports science models
-- **Injury Risk Simulation:** Incorporates scheduled injuries and generates realistic injury patterns preceding them
+### Docker (Recommended)
 
-## Installation
+```bash
+docker-compose up --build
+```
 
-1. Clone the repository: 
+Services:
+- Frontend: `http://localhost:5173`
+- Backend API: `http://localhost:5000`
+- Redis: `localhost:6379` (for Celery task queue)
 
-```bash git clone https://github.com/redsleo02/Bachelorarbeit.git cd synthetic-athlete-data ``` 
+### Local Development
 
-2. Create a virtual environment and install the dependencies: 
+1. **Clone the repository:**
+   ```bash
+   git clone https://github.com/brunobastosrodrigues/injury-prediction
+   cd injury-prediction
+   ```
 
-```bash python -m venv venv source venv/bin/activate # On Windows: venv\Scripts\activate pip install -r requirements.txt ``` 
+2. **Backend setup:**
+   ```bash
+   cd backend
+   pip install -r requirements.txt
+   python run.py
+   ```
+   Backend runs at: `http://localhost:5000`
 
-## Usage 
-### Generating Synthetic Data 
-To run the full simulation pipeline and generate all datasets: 
+3. **Celery worker (for async tasks):**
+   ```bash
+   celery -A app.celery_app.celery_app worker --loglevel=info
+   ```
 
-```bash python synthetic_data_generation/main.py ``` 
+4. **Frontend setup:**
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
+   Frontend runs at: `http://localhost:5173`
 
-This will generate multiple CSV files in the `simulated_data/` directory: 
-- `athletes.csv`: Synthetic athlete profiles 
-- `daily_data.csv`: Daily physiological readings 
-- `activity_data.csv`: Wearable activity logs 
+### Generating Synthetic Data (Standalone)
+
+```bash
+python synthetic_data_generation/main.py
+```
+
+Outputs to `data/raw/`:
+- `athletes.csv`: Synthetic athlete profiles
+- `daily_data.csv`: Daily physiological readings
+- `activity_data.csv`: Training activity logs
+
+## Project Structure
+
+```
+injury-prediction/
+├── backend/
+│   ├── app/
+│   │   ├── api/routes/          # Flask blueprints
+│   │   ├── services/            # Business logic
+│   │   ├── config/              # Hyperparameters (YAML)
+│   │   └── utils/               # Progress tracking, helpers
+│   └── run.py
+├── frontend/
+│   ├── src/
+│   │   ├── components/          # React components by feature
+│   │   ├── context/             # Pipeline & Theme context
+│   │   └── api/                 # Axios client
+│   └── vite.config.js
+├── synthetic_data_generation/
+│   ├── main.py                  # Entry point
+│   ├── simulate_year.py         # Year-long simulation
+│   ├── logistics/               # Athlete profiles, training plans
+│   └── training_response/       # Injury simulation models
+└── data/
+    ├── raw/                     # Generated datasets
+    ├── processed/               # Train/test splits
+    ├── models/                  # Trained models
+    └── validation/              # Pre-seeded validation results
+```
+
+## Configuration
+
+- **ML Hyperparameters**: `backend/app/config/hyperparameters.yaml`
+- **Backend Config**: `backend/app/config.py` (100 athletes, 2024 year, seed 42)
+- **Frontend Proxy**: `frontend/vite.config.js` (`/api` → backend)
+
+## Screenshots
+
+<img width="1262" height="685" alt="injury-prediction-athlete-profile2" src="https://github.com/user-attachments/assets/bf9b31db-8935-40f9-9569-1342a89a8f55" />
+
+> *Athlete profile generation with physiological parameters.*
+
+<img width="1262" height="693" alt="injury-prediction-athlete-profile" src="https://github.com/user-attachments/assets/5d22af1f-35c2-4856-b830-608564ae7029" />
+
+> *Data validation based on the PMData dataset.
 
 ## Research Context
-This framework was developed as part of a thesis on synthetic data generation for sports science applications. It addresses the challenge of limited data accessibility in sports performance research due to privacy concerns and the proprietary nature of athlete monitoring data.
+
+This framework was developed as part of research on injury prediction in endurance athletes at the University of St. Gallen, Embedded Sensing Group. It addresses the challenge of limited data accessibility in sports performance research due to privacy concerns and the proprietary nature of athlete monitoring data.
+
+The platform supports both synthetic data experimentation and validation with real-world datasets (e.g., PMData from Ni et al., 2019, https://datasets.simula.no/pmdata/).
 
 ## Acknowledgments
-- This project builds on established concepts in sports science
-- The simulation parameters were informed by literature on endurance athlete physiological profiles and injury risk factors
+
+- Built on established sports science concepts (Banister's Impulse-Response Model, ACWR)
+- Simulation parameters informed by literature on endurance athlete physiology and injury risk factors
+- Validation framework inspired by publication standards in sports medicine research
